@@ -136,7 +136,7 @@ final class ConfigWiringTest
     {
         $params ??= $this->params();
 
-        return (static fn(array $params): array => require dirname(__DIR__) . '/config/di.php')($params);
+        return (static fn(array $params): array => require __DIR__ . '/../config/di.php')($params);
     }
 
     /**
@@ -145,7 +145,7 @@ final class ConfigWiringTest
     private function params(): array
     {
         /** @var array<string, mixed> $params */
-        $params = require dirname(__DIR__) . '/config/params.php';
+        $params = require __DIR__ . '/../config/params.php';
 
         return $params;
     }

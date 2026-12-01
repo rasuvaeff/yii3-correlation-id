@@ -21,6 +21,7 @@ use Rasuvaeff\Yii3CorrelationId\CorrelationIdHolder;
 use Rasuvaeff\Yii3CorrelationId\CorrelationIdMiddleware;
 use Rasuvaeff\Yii3CorrelationId\IncomingCorrelationIdPolicy;
 use Rasuvaeff\Yii3CorrelationId\Tests\Support\NestingHandler;
+use Rasuvaeff\Yii3CorrelationId\Tests\Support\RawHeaderServerRequest;
 use Rasuvaeff\Yii3CorrelationId\Uuidv4Generator;
 use ReflectionClass;
 use RuntimeException;
@@ -476,8 +477,8 @@ final class CorrelationIdMiddlewareTest
     public function rejectsATrailingNewlineUnderEitherAnchor(string $validationPattern): void
     {
         $handler = $this->handler();
-        // nyholm's own header-value check is `$`-anchored, so a single
-        // trailing `\n` really does reach the middleware.
+        // Not every PSR-7 implementation refuses a trailing `\n` (nyholm/psr7
+        // before 1.8.3 did not), so it can reach the middleware.
         $request = $this->request(self::INCOMING_ID . "\n");
 
         $response = $this->middleware(validationPattern: $validationPattern)->process($request, $handler);
@@ -601,8 +602,8 @@ final class CorrelationIdMiddlewareTest
 
     public static function incomingControlCharacterProvider(): iterable
     {
-        // Only header values a conforming PSR-7 implementation lets through:
-        // nyholm accepts TAB, and its own `$`-anchored value check accepts a
+        // Header values a PSR-7 implementation may let through: TAB is legal,
+        // and a `$`-anchored value check (nyholm/psr7 before 1.8.3) accepts a
         // single trailing LF — exactly the smuggling this guard has to stop.
         yield 'tab' => ["opaque\ttoken"];
         yield 'trailing line feed' => ["opaque-token\n"];
@@ -716,7 +717,7 @@ final class CorrelationIdMiddlewareTest
         );
 
         $response = $middleware->process(
-            (new ServerRequest('GET', '/'))->withHeader('X-Request-ID', $incoming),
+            $this->request($incoming),
             $this->handler(),
         );
 
@@ -787,7 +788,7 @@ final class CorrelationIdMiddlewareTest
         Classify::cover(!$acceptable, 'rejected', 20.0);
 
         $response = $middleware->process(
-            (new ServerRequest('GET', '/'))->withHeader('X-Request-ID', $incoming),
+            $this->request($incoming),
             $this->handler(),
         );
 
@@ -818,8 +819,7 @@ final class CorrelationIdMiddlewareTest
     {
         yield 'canonical incoming id' => [self::INCOMING_ID];
         yield 'uppercase incoming id' => [strtoupper(self::INCOMING_ID)];
-        // nyholm's own header-value check is `$`-anchored, so this reaches the
-        // middleware; both the pattern's `\z` and the control-character guard
+        // A lenient PSR-7 implementation lets this reach the middleware; both the pattern's `\z` and the control-character guard
         // have to turn it down.
         yield 'trailing line feed' => [self::INCOMING_ID . "\n"];
         yield 'tab-smuggled content' => [self::INCOMING_ID . "\tX-Evil: 1"];
@@ -846,7 +846,7 @@ final class CorrelationIdMiddlewareTest
         Classify::cover(!$withinLimit, 'over maxLength', 15.0);
 
         $response = $middleware->process(
-            (new ServerRequest('GET', '/'))->withHeader('X-Request-ID', $incoming),
+            $this->request($incoming),
             $this->handler(),
         );
 
@@ -1087,8 +1087,8 @@ final class CorrelationIdMiddlewareTest
 
     private function request(?string $incomingId = null): ServerRequest
     {
-        $request = new ServerRequest('GET', '/');
-
-        return $incomingId === null ? $request : $request->withHeader('X-Request-ID', $incomingId);
+        return $incomingId === null
+            ? new ServerRequest('GET', '/')
+            : new RawHeaderServerRequest('X-Request-ID', $incomingId);
     }
 }
